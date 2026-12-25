@@ -3,9 +3,9 @@
     <string name="app_name">QIMMA</string>
     <string name="tagline">Stronger every day</string>
     <string name="day_of_90">Day %1$d of 90</string>
-    <string name="today_points">Today's points: %1$d / 100</string>
+    <string name="today_points">Today\'s points: %1$d / 100</string>
     <string name="today_progress">Completed tasks: %1$d • Remaining: %2$d</string>
-    <string name="today_tasks_title">Today's tasks</string>
+    <string name="today_tasks_title">Today\'s tasks</string>
     <string name="category_marketing">Marketing and campaign management</string>
     <string name="category_fitness">Physical strength</string>
     <string name="category_courage">Courage</string>
@@ -56,7 +56,7 @@
     <string name="task_mind_reflect">Practice calm and write down a useful thought</string>
     <string name="task_discipline_start">Start your day at the planned time</string>
     <string name="task_discipline_review">Review today and plan for tomorrow</string>
-    <string name="notes_title">Today's notes and wins</string>
+    <string name="notes_title">Today\'s notes and wins</string>
     <string name="notes_hint">Write a note or an achievement you want to remember...</string>
     <string name="yesterday_title">Compared with yesterday</string>
     <string name="yesterday_comparison">Today: %1$d points • Yesterday: %2$d points\n%4$s %3$d points</string>
