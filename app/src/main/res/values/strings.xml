@@ -1,3 +1,4 @@
+
 <resources>
     <string name="app_name">قِمّة | QIMMA</string>
     <string name="tagline">كل يوم أقوى من أمس</string>
@@ -14,14 +15,9 @@
     <string name="task_marketing_action">نفّذ خطوة عملية أو حلّل إعلانًا</string>
     <string name="task_fitness_workout">تمرّن أو مارس نشاطًا بدنيًا 40 دقيقة</string>
     <string name="task_fitness_nutrition">اشرب الماء واختر طعامًا متوازنًا</string>
-    <string name="task_courage_step">اتخذ خطوة كنت تؤجلها</string>
-    <string name="task_courage_face">واجه موقفًا صعبًا بدل الهروب</string>
     <string name="task_mind_read">اقرأ أو تعلّم لمدة 20 دقيقة</string>
     <string name="task_mind_calm">تدرّب على الهدوء والتحكم في الانفعال</string>
-    <string name="task_discipline_start">ابدأ يومك في الموعد المحدد</string>
-    <string name="task_discipline_review">راجع يومك وجهّز خطة الغد</string>
     <string name="statistics_title">إحصائيات التحدي</string>
-    <string name="stats_summary">المهام المنجزة: %1$d\nإجمالي النقاط: %2$d\nأيام مكتملة (10/10): %3$d\nمتوسط نقاط آخر 7 أيام: %4$d</string>
     <string name="reminders_title">التنبيهات اليومية</string>
     <string name="daily_reminder">تذكيري بمهام التحدي</string>
     <string name="reminder_time">وقت التذكير: %1$02d:%2$02d (اضغط للتعديل)</string>
