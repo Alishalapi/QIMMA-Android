@@ -5,7 +5,8 @@ on:
     branches:
       - main
       - "copilot/**"
-  pull_request:
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,7 @@ permissions:
 jobs:
   build-and-install:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -38,31 +39,109 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Build debug APK and instrumentation tests
+        id: build_debug
+        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest
 
       - name: Install and launch on Android emulator
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
+          api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          force-avd-creation: true
           disable-animations: true
+          emulator-boot-timeout: 900
           script: |
-            adb install app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -W -n com.qimma.app/.MainActivity
+            set -Eeuo pipefail
+            diagnose() {
+              status=$?
+              trap - ERR
+              echo "::group::Emulator failure diagnostics"
+              adb devices -l || true
+              if [ -n "${ANDROID_SERIAL:-}" ]; then
+                adb -s "$ANDROID_SERIAL" logcat -d -t 200 || true
+              fi
+              echo "::endgroup::"
+              exit "$status"
+            }
+            trap diagnose ERR
+            adb start-server
+            device=""
+            for attempt in $(seq 1 60); do
+              device="$(adb devices | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" { print $1; exit }')"
+              if [ -n "$device" ]; then break; fi
+              sleep 2
+            done
+            if [ -z "$device" ]; then
+              echo "::error::No ready Android emulator appeared in adb devices within 120 seconds."
+              adb devices -l
+              exit 1
+            fi
+            export ANDROID_SERIAL="$device"
+            echo "Using Android device $ANDROID_SERIAL"
+            timeout 240s adb -s "$ANDROID_SERIAL" wait-for-device
+            booted=""
+            for attempt in $(seq 1 150); do
+              booted="$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed | tr -d '\r' || true)"
+              if [ "$booted" = "1" ]; then break; fi
+              sleep 2
+            done
+            if [ "$booted" != "1" ]; then
+              echo "::error::Android emulator did not finish booting within 300 seconds."
+              exit 1
+            fi
+            timeout 10m gradle --no-daemon connectedDebugAndroidTest
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.qimma.app/.ChallengeActivity
             adb shell pidof com.qimma.app
-            adb shell uiautomator dump /sdcard/qimma-window.xml
-            adb pull /sdcard/qimma-window.xml /tmp/qimma-window.xml
-            grep -q "التسويق والاستقلال المالي" /tmp/qimma-window.xml
-            grep -q "القوة البدنية" /tmp/qimma-window.xml
-            grep -q "النسخ الاحتياطي" /tmp/qimma-window.xml
+
+      - name: Build installable release APK
+        if: always() && steps.build_debug.outcome == 'success'
+        run: gradle --no-daemon assembleRelease
 
       - name: Upload debug APK
+        if: always() && hashFiles('app/build/outputs/apk/debug/app-debug.apk') != ''
         uses: actions/upload-artifact@v4
         with:
           name: QIMMA-Android-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload release APK
+        if: always() && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: QIMMA-Android-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-and-install.result == 'success'
+    needs: build-and-install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: QIMMA-Android-*-apk
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/app-debug.apk \
+            dist/app-release.apk \
+            --title "QIMMA $GITHUB_REF_NAME" \
+            --generate-notes

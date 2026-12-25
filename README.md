@@ -1,14 +1,13 @@
 # QIMMA Android
 
-QIMMA is an Arabic-first Android app for a 90-day personal-development challenge. It tracks ten daily tasks across five themes, awards 10 points per task, and stores progress locally on the device.
+QIMMA is an Arabic-first Android app for a 90-day personal-development challenge. It tracks ten daily tasks across five weighted themes and stores progress locally on the device.
 
 ## Features
 
-- Daily challenge day, completion progress, and points out of 100.
-- Five challenge themes: marketing and financial independence, physical strength, courage, mental strength, and discipline.
-- Challenge-wide task totals, points, completed days, and a seven-day points average.
+- Daily challenge day and weighted points out of 100: marketing/campaign management (25), physical strength (25), courage (15), mental strength (15), and discipline (20).
+- Daily notes, yesterday comparison, challenge-wide totals, completed days, and a seven-day points chart.
 - Optional daily notification with a user-selected time; Android 13 and later require notification permission.
-- Local progress storage, JSON export/import backup, and a confirmed challenge reset.
+- Arabic RTL and English LTR interfaces, local offline progress, JSON export/import backup, and a confirmed challenge reset.
 
 ## Build
 
@@ -18,7 +17,9 @@ The project uses Android Gradle Plugin 8.7.3, Gradle 8.9, Java 17, and Android S
 gradle assembleDebug
 ```
 
-The installable debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions workflow builds the APK, installs and launches it on an Android 15 emulator, and uploads the APK as a 30-day artifact.
+The installable debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`; the installable release variant is `app/build/outputs/apk/release/app-release.apk`. Release is currently signed with Gradle's standard debug key so it can be installed and tested without storing signing credentials in the repository. That key is ephemeral on GitHub runners, so a stable production signing key must be configured as a protected Actions secret before publishing app updates.
+
+The GitHub Actions workflow builds both APKs, runs instrumentation tests on an Android emulator, installs and launches the app, and uploads each APK as a 30-day artifact even if emulator validation fails after the build. The emulator opts in to software CPU emulation because the GitHub-hosted runner does not expose a hardware accelerator.
 
 ## Install on a phone
 
