@@ -7,16 +7,21 @@ import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -36,28 +41,33 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 
 public class MainActivity extends Activity {
-    private static final int GOLD = Color.rgb(201, 162, 39);
-    private static final int BACKGROUND = Color.rgb(16, 18, 20);
-    private static final int CARD = Color.rgb(31, 34, 37);
+    private static final int GOLD = Color.rgb(207, 170, 61);
+    private static final int BACKGROUND = Color.rgb(13, 14, 16);
+    private static final int CARD = Color.rgb(30, 32, 35);
+    private static final int MUTED = Color.rgb(163, 165, 168);
     private static final int TASK_COUNT = 10;
+    private static final int CHALLENGE_DAYS = 90;
     private static final int EXPORT_REQUEST = 41;
     private static final int IMPORT_REQUEST = 42;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 43;
+
     private static final int[][] TASKS = {
-            {R.string.task_marketing_learn, R.string.task_marketing_action},
-            {R.string.task_fitness_workout, R.string.task_fitness_nutrition},
+            {R.string.task_marketing_plan, R.string.task_marketing_campaign},
+            {R.string.task_fitness_train, R.string.task_fitness_food},
             {R.string.task_courage_step, R.string.task_courage_face},
-            {R.string.task_mind_read, R.string.task_mind_calm},
+            {R.string.task_mind_learn, R.string.task_mind_reflect},
             {R.string.task_discipline_start, R.string.task_discipline_review}
     };
     private static final int[] CATEGORY_NAMES = {
-            R.string.category_marketing,
-            R.string.category_fitness,
-            R.string.category_courage,
-            R.string.category_mind,
-            R.string.category_discipline
+            R.string.category_marketing, R.string.category_fitness, R.string.category_courage,
+            R.string.category_mind, R.string.category_discipline
+    };
+    private static final int[] CATEGORY_WEIGHTS = {25, 25, 15, 15, 20};
+    private static final int[][] TASK_POINTS = {
+            {13, 12}, {13, 12}, {8, 7}, {8, 7}, {10, 10}
     };
 
     private SharedPreferences preferences;
@@ -65,12 +75,17 @@ public class MainActivity extends Activity {
     private TextView dayLabel;
     private TextView pointsLabel;
     private TextView progressLabel;
-    private TextView statsLabel;
-    private ProgressBar todayProgress;
+    private TextView comparisonLabel;
+    private TextView statisticsLabel;
+    private TextView[] categoryLabels;
+    private ProgressBar dailyProgress;
+    private ProgressBar challengeProgress;
+    private WeeklyChart weeklyChart;
     private Switch reminderSwitch;
     private TextView reminderTimeLabel;
     private Calendar challengeStart;
     private Calendar today;
+    private int layoutDirection;
 
     @Override
     public void onCreate(Bundle state) {
@@ -78,14 +93,27 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
         preferences = getSharedPreferences("qimma_data", MODE_PRIVATE);
+        layoutDirection = getResources().getConfiguration().getLayoutDirection();
         today = startOfDay(Calendar.getInstance());
-        long savedStart = preferences.getLong("start_date", 0L);
-        if (savedStart == 0L) {
-            savedStart = today.getTimeInMillis();
-            preferences.edit().putLong("start_date", savedStart).apply();
+        long startMillis = preferences.getLong("start_date", 0L);
+        if (startMillis <= 0L) {
+            startMillis = today.getTimeInMillis();
+            preferences.edit().putLong("start_date", startMillis).apply();
         }
-        challengeStart = startOfDay(calendarAt(savedStart));
+        challengeStart = startOfDay(calendarAt(startMillis));
         buildScreen();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (preferences != null && page != null) {
+            Calendar currentDay = startOfDay(Calendar.getInstance());
+            if (!dayKey(currentDay).equals(dayKey(today))) {
+                today = currentDay;
+                buildScreen();
+            }
+        }
     }
 
     private void buildScreen() {
@@ -93,7 +121,7 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        page.setLayoutDirection(layoutDirection);
         page.setPadding(dp(20), dp(20), dp(20), dp(32));
         page.setBackgroundColor(BACKGROUND);
         scroll.addView(page);
@@ -110,30 +138,32 @@ public class MainActivity extends Activity {
         TextView brand = text(getString(R.string.app_name), 28, GOLD, true);
         brand.setGravity(Gravity.CENTER);
         page.addView(brand);
-        TextView tagline = text(getString(R.string.tagline), 15, Color.LTGRAY, false);
+        TextView tagline = text(getString(R.string.tagline), 15, MUTED, false);
         tagline.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams taglineParams = matchWrap();
         taglineParams.bottomMargin = dp(18);
         page.addView(tagline, taglineParams);
 
+        addSectionTitle(R.string.challenge_progress_title);
         LinearLayout overview = card();
         overview.setGravity(Gravity.CENTER);
         dayLabel = text("", 22, Color.WHITE, true);
         dayLabel.setGravity(Gravity.CENTER);
         overview.addView(dayLabel, matchWrap());
-        pointsLabel = text("", 18, GOLD, true);
+        challengeProgress = progressBar(CHALLENGE_DAYS);
+        LinearLayout.LayoutParams challengeBarParams = matchWrap();
+        challengeBarParams.topMargin = dp(12);
+        overview.addView(challengeProgress, challengeBarParams);
+        pointsLabel = text("", 19, GOLD, true);
         pointsLabel.setGravity(Gravity.CENTER);
-        addVerticalSpace(overview, 6);
-        overview.addView(pointsLabel, matchWrap());
-        todayProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        todayProgress.setMax(TASK_COUNT);
-        todayProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
-        todayProgress.setProgressBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(Color.rgb(66, 68, 70)));
-        LinearLayout.LayoutParams progressParams = matchWrap();
-        progressParams.topMargin = dp(14);
-        overview.addView(todayProgress, progressParams);
-        progressLabel = text("", 14, Color.LTGRAY, false);
+        LinearLayout.LayoutParams pointsParams = matchWrap();
+        pointsParams.topMargin = dp(18);
+        overview.addView(pointsLabel, pointsParams);
+        dailyProgress = progressBar(100);
+        LinearLayout.LayoutParams dailyBarParams = matchWrap();
+        dailyBarParams.topMargin = dp(12);
+        overview.addView(dailyProgress, dailyBarParams);
+        progressLabel = text("", 14, MUTED, false);
         progressLabel.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams progressTextParams = matchWrap();
         progressTextParams.topMargin = dp(8);
@@ -141,22 +171,42 @@ public class MainActivity extends Activity {
         addCardToPage(overview);
 
         addSectionTitle(R.string.today_tasks_title);
+        categoryLabels = new TextView[TASKS.length];
         for (int category = 0; category < TASKS.length; category++) {
-            TextView categoryTitle = text(getString(CATEGORY_NAMES[category]), 17, GOLD, true);
-            LinearLayout.LayoutParams categoryParams = matchWrap();
-            categoryParams.topMargin = dp(14);
-            categoryParams.bottomMargin = dp(5);
-            page.addView(categoryTitle, categoryParams);
+            TextView heading = text("", 16, GOLD, true);
+            LinearLayout.LayoutParams headingParams = matchWrap();
+            headingParams.topMargin = dp(14);
+            headingParams.bottomMargin = dp(5);
+            page.addView(heading, headingParams);
+            categoryLabels[category] = heading;
             for (int task = 0; task < TASKS[category].length; task++) {
                 addTask(category, task, getString(TASKS[category][task]));
             }
         }
 
+        addSectionTitle(R.string.notes_title);
+        addDailyNotes();
+
+        addSectionTitle(R.string.yesterday_title);
+        LinearLayout comparisonCard = card();
+        comparisonLabel = text("", 15, Color.WHITE, false);
+        comparisonCard.addView(comparisonLabel, matchWrap());
+        addCardToPage(comparisonCard);
+
         addSectionTitle(R.string.statistics_title);
         LinearLayout statisticsCard = card();
-        statsLabel = text("", 15, Color.WHITE, false);
-        statsLabel.setLineSpacing(dp(7), 1f);
-        statisticsCard.addView(statsLabel, matchWrap());
+        statisticsLabel = text("", 14, Color.WHITE, false);
+        statisticsLabel.setLineSpacing(dp(6), 1f);
+        statisticsCard.addView(statisticsLabel, matchWrap());
+        TextView graphTitle = text(getString(R.string.weekly_chart_title), 14, GOLD, true);
+        LinearLayout.LayoutParams graphTitleParams = matchWrap();
+        graphTitleParams.topMargin = dp(14);
+        statisticsCard.addView(graphTitle, graphTitleParams);
+        weeklyChart = new WeeklyChart(this);
+        weeklyChart.setContentDescription(getString(R.string.weekly_chart_accessibility));
+        statisticsCard.addView(weeklyChart,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(150)));
         addCardToPage(statisticsCard);
 
         addSectionTitle(R.string.reminders_title);
@@ -167,7 +217,7 @@ public class MainActivity extends Activity {
 
         Button reset = button(R.string.reset_challenge);
         LinearLayout.LayoutParams resetParams = matchWrap();
-        resetParams.topMargin = dp(24);
+        resetParams.topMargin = dp(22);
         page.addView(reset, resetParams);
         reset.setOnClickListener(view -> confirmReset());
         updateSummary();
@@ -180,10 +230,11 @@ public class MainActivity extends Activity {
         checkBox.setTextSize(15);
         checkBox.setMinHeight(dp(54));
         checkBox.setPadding(dp(12), dp(7), dp(12), dp(7));
-        checkBox.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        checkBox.setLayoutDirection(layoutDirection);
+        checkBox.setTag("task-checkbox-" + category + "-" + task);
         checkBox.setButtonTintList(new android.content.res.ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{GOLD, Color.LTGRAY}));
+                new int[]{GOLD, MUTED}));
         checkBox.setBackground(roundedBackground(CARD, 14));
         LinearLayout.LayoutParams params = matchWrap();
         params.bottomMargin = dp(7);
@@ -197,13 +248,49 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void addDailyNotes() {
+        LinearLayout notesCard = card();
+        EditText notes = new EditText(this);
+        notes.setTag("daily-notes");
+        notes.setMinLines(4);
+        notes.setGravity(Gravity.TOP | Gravity.START);
+        notes.setTextSize(15);
+        notes.setTextColor(Color.WHITE);
+        notes.setHintTextColor(MUTED);
+        notes.setHint(R.string.notes_hint);
+        notes.setPadding(dp(12), dp(12), dp(12), dp(12));
+        notes.setBackground(roundedBackground(Color.rgb(21, 23, 25), 12));
+        notes.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        notes.setLayoutDirection(layoutDirection);
+        notes.setText(preferences.getString(noteKey(today), ""));
+        notesCard.addView(notes, matchWrap());
+        notes.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                preferences.edit().putString(noteKey(today), value.toString()).apply();
+            }
+
+            @Override
+            public void afterTextChanged(Editable value) {
+            }
+        });
+        addCardToPage(notesCard);
+    }
+
     private void addReminderCard() {
         LinearLayout container = card();
         reminderSwitch = new Switch(this);
+        reminderSwitch.setTag("reminder-switch");
         reminderSwitch.setText(R.string.daily_reminder);
         reminderSwitch.setTextColor(Color.WHITE);
         reminderSwitch.setTextSize(15);
-        reminderSwitch.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        reminderSwitch.setLayoutDirection(layoutDirection);
         reminderSwitch.setChecked(preferences.getBoolean("reminder_enabled", false));
         container.addView(reminderSwitch, matchWrap());
 
@@ -217,8 +304,7 @@ public class MainActivity extends Activity {
             if (enabled && Build.VERSION.SDK_INT >= 33
                     && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
                         NOTIFICATION_PERMISSION_REQUEST);
                 return;
             }
@@ -229,7 +315,7 @@ public class MainActivity extends Activity {
 
     private void addBackupCard() {
         LinearLayout container = card();
-        TextView description = text(getString(R.string.backup_description), 14, Color.LTGRAY, false);
+        TextView description = text(getString(R.string.backup_description), 14, MUTED, false);
         container.addView(description, matchWrap());
         Button export = button(R.string.export_backup);
         LinearLayout.LayoutParams exportParams = matchWrap();
@@ -245,42 +331,84 @@ public class MainActivity extends Activity {
     }
 
     private void updateSummary() {
+        int elapsedDays = daysBetween(challengeStart, today);
+        int challengeDay = elapsedDays < 0 ? 1
+                : Math.min(CHALLENGE_DAYS, elapsedDays + 1);
+        int todayPoints = pointsForDay(today);
         int completedToday = completedTasks(today);
-        int challengeDay = Math.min(90, Math.max(1, daysBetween(challengeStart, today) + 1));
         dayLabel.setText(getString(R.string.day_of_90, challengeDay));
-        pointsLabel.setText(getString(R.string.today_points, completedToday * 10));
-        todayProgress.setProgress(completedToday);
+        challengeProgress.setProgress(challengeDay);
+        pointsLabel.setText(getString(R.string.today_points, todayPoints));
+        dailyProgress.setProgress(todayPoints);
         progressLabel.setText(getString(
-                R.string.today_progress, completedToday * 10, TASK_COUNT - completedToday));
-        statsLabel.setText(buildStatistics());
-    }
+                R.string.today_progress, completedToday, TASK_COUNT - completedToday));
 
-    private String buildStatistics() {
+        for (int category = 0; category < CATEGORY_NAMES.length; category++) {
+            categoryLabels[category].setText(getString(
+                    R.string.category_points,
+                    getString(CATEGORY_NAMES[category]),
+                    pointsForCategory(category, today),
+                    CATEGORY_WEIGHTS[category]));
+        }
+
+        Calendar yesterday = (Calendar) today.clone();
+        yesterday.add(Calendar.DAY_OF_YEAR, -1);
+        int yesterdayPoints = pointsForDay(yesterday);
+        int difference = todayPoints - yesterdayPoints;
+        int indicator = difference == 0 ? R.string.change_even
+                : difference > 0 ? R.string.change_up : R.string.change_down;
+        comparisonLabel.setText(getString(
+                R.string.yesterday_comparison, todayPoints, yesterdayPoints,
+                Math.abs(difference), getString(indicator)));
+
+        int daysRecorded = elapsedDays < 0 ? 0
+                : Math.min(CHALLENGE_DAYS, elapsedDays + 1);
         int totalTasks = 0;
-        int fullyCompletedDays = 0;
-        Calendar date = (Calendar) challengeStart.clone();
-        int elapsedDays = Math.min(90, Math.max(0, daysBetween(challengeStart, today)));
-        for (int offset = 0; offset <= elapsedDays; offset++) {
+        int totalPoints = 0;
+        int perfectDays = 0;
+        for (int offset = 0; offset < daysRecorded; offset++) {
+            Calendar date = (Calendar) challengeStart.clone();
+            date.add(Calendar.DAY_OF_YEAR, offset);
             int done = completedTasks(date);
             totalTasks += done;
-            if (done == TASK_COUNT) {
-                fullyCompletedDays++;
+            totalPoints += pointsForDay(date);
+            if (pointsForDay(date) == 100) {
+                perfectDays++;
             }
-            date.add(Calendar.DAY_OF_YEAR, 1);
         }
+        int lastSevenPoints = 0;
+        int[] scores = new int[7];
+        String[] dates = new String[7];
+        for (int index = 0; index < scores.length; index++) {
+            Calendar date = (Calendar) today.clone();
+            date.add(Calendar.DAY_OF_YEAR, index - 6);
+            scores[index] = pointsForDay(date);
+            lastSevenPoints += scores[index];
+            dates[index] = new SimpleDateFormat("d", Locale.getDefault())
+                    .format(date.getTime());
+        }
+        statisticsLabel.setText(getString(
+                R.string.stats_summary, totalTasks, totalPoints, perfectDays,
+                lastSevenPoints / 7, challengeDay, CHALLENGE_DAYS));
+        weeklyChart.setData(scores, dates);
+    }
 
-        int weekTasks = 0;
-        Calendar weekDate = (Calendar) today.clone();
-        weekDate.add(Calendar.DAY_OF_YEAR, -6);
-        for (int offset = 0; offset < 7; offset++) {
-            if (daysBetween(challengeStart, weekDate) >= 0) {
-                weekTasks += completedTasks(weekDate);
+    private int pointsForDay(Calendar date) {
+        int points = 0;
+        for (int category = 0; category < TASKS.length; category++) {
+            points += pointsForCategory(category, date);
+        }
+        return points;
+    }
+
+    private int pointsForCategory(int category, Calendar date) {
+        int points = 0;
+        for (int task = 0; task < TASKS[category].length; task++) {
+            if (preferences.getBoolean(taskKey(category, task, date), false)) {
+                points += TASK_POINTS[category][task];
             }
-            weekDate.add(Calendar.DAY_OF_YEAR, 1);
         }
-
-        return getString(R.string.stats_summary,
-                totalTasks, totalTasks * 10, fullyCompletedDays, weekTasks * 10 / 7);
+        return points;
     }
 
     private int completedTasks(Calendar date) {
@@ -299,20 +427,29 @@ public class MainActivity extends Activity {
         return "task_" + dayKey(date) + "_" + category + "_" + task;
     }
 
+    private String noteKey(Calendar date) {
+        return "note_" + dayKey(date);
+    }
+
     private String dayKey(Calendar date) {
         return new SimpleDateFormat("yyyyMMdd", Locale.US).format(date.getTime());
     }
 
     private int daysBetween(Calendar start, Calendar end) {
-        Calendar cursor = (Calendar) start.clone();
-        cursor = startOfDay(cursor);
-        Calendar target = startOfDay((Calendar) end.clone());
-        int days = 0;
-        while (cursor.before(target) && days < 1000) {
-            cursor.add(Calendar.DAY_OF_YEAR, 1);
-            days++;
-        }
-        return cursor.equals(target) ? days : cursor.after(target) ? -1 : days;
+        Calendar startDate = startOfDay(start);
+        Calendar endDate = startOfDay(end);
+        long startUtc = utcDay(startDate);
+        long endUtc = utcDay(endDate);
+        return (int) (endUtc - startUtc);
+    }
+
+    private long utcDay(Calendar localDate) {
+        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US);
+        utc.clear();
+        utc.set(localDate.get(Calendar.YEAR),
+                localDate.get(Calendar.MONTH),
+                localDate.get(Calendar.DAY_OF_MONTH));
+        return utc.getTimeInMillis() / 86_400_000L;
     }
 
     private Calendar startOfDay(Calendar date) {
@@ -430,8 +567,9 @@ public class MainActivity extends Activity {
             throw new JSONException("Unsupported or invalid QIMMA backup");
         }
         JSONObject values = backup.getJSONObject("preferences");
-        if (!values.has("start_date") || !(values.opt("start_date") instanceof Number)
-                || values.getLong("start_date") <= 0L) {
+        if (!(values.opt("start_date") instanceof Number)
+                || values.getLong("start_date") <= 0L
+                || values.getLong("start_date") > System.currentTimeMillis()) {
             throw new JSONException("Backup does not contain a valid challenge start date");
         }
 
@@ -471,7 +609,8 @@ public class MainActivity extends Activity {
                 .setMessage(R.string.reset_confirmation)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.reset_confirm, (dialog, which) -> {
-                    preferences.edit().clear().putLong("start_date", today.getTimeInMillis()).apply();
+                    preferences.edit().clear()
+                            .putLong("start_date", today.getTimeInMillis()).apply();
                     ReminderScheduler.cancel(this);
                     recreate();
                 })
@@ -510,8 +649,9 @@ public class MainActivity extends Activity {
     }
 
     private void showBackupError(Exception exception) {
+        String message = exception.getLocalizedMessage();
         Toast.makeText(this,
-                getString(R.string.backup_error, exception.getLocalizedMessage()),
+                getString(R.string.backup_error, message == null ? "" : message),
                 Toast.LENGTH_LONG).show();
     }
 
@@ -530,8 +670,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private ProgressBar progressBar(int max) {
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(max);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
+        bar.setProgressBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(Color.rgb(64, 66, 69)));
+        return bar;
+    }
+
     private void addSectionTitle(int title) {
-        TextView heading = text(getString(title), 20, Color.WHITE, true);
+        TextView heading = text(getString(title), 19, Color.WHITE, true);
         LinearLayout.LayoutParams params = matchWrap();
         params.topMargin = dp(20);
         params.bottomMargin = dp(8);
@@ -541,7 +690,7 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        container.setLayoutDirection(layoutDirection);
         container.setPadding(dp(16), dp(15), dp(16), dp(15));
         container.setBackground(roundedBackground(CARD, 18));
         return container;
@@ -553,18 +702,13 @@ public class MainActivity extends Activity {
         page.addView(view, params);
     }
 
-    private void addVerticalSpace(LinearLayout parent, int height) {
-        View space = new View(this);
-        parent.addView(space, new LinearLayout.LayoutParams(1, dp(height)));
-    }
-
     private TextView text(String value, int size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        view.setGravity(Gravity.RIGHT);
-        view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        view.setGravity(Gravity.END);
+        view.setLayoutDirection(layoutDirection);
         if (bold) {
             view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
@@ -575,8 +719,9 @@ public class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(title);
         button.setTextColor(Color.WHITE);
+        button.setLayoutDirection(layoutDirection);
         button.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(Color.rgb(71, 74, 77)));
+                android.content.res.ColorStateList.valueOf(Color.rgb(66, 69, 73)));
         return button;
     }
 
@@ -594,5 +739,56 @@ public class MainActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private final class WeeklyChart extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density = getResources().getDisplayMetrics().density;
+        private int[] scores = new int[7];
+        private String[] labels = new String[7];
+
+        WeeklyChart(Activity context) {
+            super(context);
+            setLayoutDirection(layoutDirection);
+            setMinimumHeight(dp(150));
+        }
+
+        void setData(int[] newScores, String[] newLabels) {
+            scores = newScores.clone();
+            labels = newLabels.clone();
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float width = getWidth();
+            float height = getHeight();
+            float sidePadding = 8f * density;
+            float baseline = height - 23f * density;
+            float maxBarHeight = height - 48f * density;
+            float slot = (width - 2f * sidePadding) / scores.length;
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(10f * density);
+            paint.setColor(MUTED);
+            for (int index = 0; index < scores.length; index++) {
+                float center = sidePadding + slot * (index + 0.5f);
+                float barWidth = slot * 0.48f;
+                float barHeight = maxBarHeight * scores[index] / 100f;
+                paint.setColor(Color.rgb(62, 64, 67));
+                canvas.drawRoundRect(center - barWidth / 2f, baseline - maxBarHeight,
+                        center + barWidth / 2f, baseline, 5f * density, 5f * density, paint);
+                paint.setColor(GOLD);
+                if (barHeight > 0) {
+                    canvas.drawRoundRect(center - barWidth / 2f, baseline - barHeight,
+                            center + barWidth / 2f, baseline, 5f * density, 5f * density, paint);
+                }
+                paint.setColor(Color.WHITE);
+                canvas.drawText(Integer.toString(scores[index]), center,
+                        baseline - Math.max(barHeight, 4f * density) - 4f * density, paint);
+                paint.setColor(MUTED);
+                canvas.drawText(labels[index], center, height - 5f * density, paint);
+            }
+        }
     }
 }
