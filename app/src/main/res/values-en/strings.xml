@@ -1,3 +1,4 @@
+
 <resources>
     <string name="app_name">QIMMA</string>
     <string name="tagline">Stronger every day</string>
@@ -14,12 +15,8 @@
     <string name="task_marketing_action">Take a practical step or review an ad</string>
     <string name="task_fitness_workout">Exercise or move for 40 minutes</string>
     <string name="task_fitness_nutrition">Drink water and choose balanced food</string>
-    <string name="task_courage_step">Take a step you have been putting off</string>
-    <string name="task_courage_face">Face a difficult situation instead of avoiding it</string>
     <string name="task_mind_read">Read or learn for 20 minutes</string>
     <string name="task_mind_calm">Practice calm and emotional self-control</string>
-    <string name="task_discipline_start">Start your day at the planned time</string>
-    <string name="task_discipline_review">Review today and plan for tomorrow</string>
     <string name="statistics_title">Challenge statistics</string>
     <string name="stats_summary">Tasks completed: %1$d\nTotal points: %2$d\nPerfect days (100 points): %3$d\nLast 7-day average: %4$d points/day\nDay %5$d of %6$d</string>
     <string name="reminders_title">Daily reminders</string>
