@@ -1,0 +1,66 @@
+name: Build and smoke-test QIMMA APK
+
+on:
+  push:
+    branches:
+      - main
+      - "copilot/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Install and launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.qimma.app/.MainActivity
+            adb shell pidof com.qimma.app
+            adb shell uiautomator dump /sdcard/qimma-window.xml
+            adb pull /sdcard/qimma-window.xml /tmp/qimma-window.xml
+            grep -q "التسويق والاستقلال المالي" /tmp/qimma-window.xml
+            grep -q "القوة البدنية" /tmp/qimma-window.xml
+            grep -q "النسخ الاحتياطي" /tmp/qimma-window.xml
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: QIMMA-Android-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
